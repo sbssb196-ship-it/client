@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Espace Client Sécurisé - Visionneuse 3D</title>
+</head>
+<body style="margin: 0; padding: 10px; background: #f4f4f5;">
+
+<div id="stl-vault" style="max-width: 1150px; margin: 20px auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; border: 1px solid #ddd; border-radius: 10px; overflow: hidden; background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.08);">
+  
+  <!-- Verrouillage Mot de passe -->
+  <div id="lock-screen" style="padding: 40px 20px; text-align: center;">
+    <h3 style="margin-top: 0; color: #111;">Espace Client Sécurisé</h3>
+    <p style="color: #666; font-size: 14px; margin-bottom: 20px;">Saisis ton mot de passe pour afficher les pièces en 3D.</p>
+    <div style="display: inline-flex; gap: 8px; max-width: 320px; width: 100%;">
+      <input type="password" id="pass-input" placeholder="Mot de passe" style="flex: 1; padding: 10px 14px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; outline: none;" onkeydown="if(event.key==='Enter') unlockVault()" />
+      <button type="button" onclick="unlockVault()" style="padding: 10px 18px; background: #0066cc; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">Accéder</button>
+    </div>
+    <p id="error-msg" style="color: #d93025; font-size: 13px; margin-top: 12px; display: none;">Mot de passe incorrect.</p>
+  </div>
+
+  <!-- Visionneuse 3D -->
+  <div id="view-screen" style="display: none; padding: 20px;">
+    
+    <!-- Barre d'outils -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid #eee; padding-bottom: 12px;">
+      <div style="display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+        <button id="btn-mode-single" type="button" onclick="setMode('single')" style="padding: 8px 14px; background: #0066cc; color: #fff; border: 1px solid #0066cc; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;">
+          Vue simple
+        </button>
+        <button id="btn-mode-split" type="button" onclick="setMode('split')" style="padding: 8px 14px; background: #f4f4f5; color: #333; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;">
+          Comparer deux modèles
+        </button>
+
+        <div style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px;">
+          <label for="theme-select" style="font-weight: 600; font-size: 13px; color: #333;">Arrière-plan :</label>
+          <select id="theme-select" onchange="changeTheme(this.value)" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px; outline: none; background: #fff; cursor: pointer;">
+            <option value="dark">Fond noir</option>
+            <option value="light">Fond blanc</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="font-size: 12px; color: #666;">
+        Clic gauche : rotation &bull; Molette : zoom &bull; Clic droit : déplacer
+      </div>
+    </div>
+
+    <!-- Conteneur des écrans 3D -->
+    <div id="viewports-wrapper" style="display: flex; gap: 16px; flex-wrap: wrap; width: 100%;">
+      
+      <!-- Fenêtre 1 -->
+      <div id="pane-1" style="flex: 1 1 450px; min-width: 320px; display: flex; flex-direction: column;">
+        <div style="margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label for="select-pane-1" style="font-weight: 600; font-size: 13px; color: #333;">Modèle :</label>
+            <select id="select-pane-1" onchange="loadPieceForPane(0, this.value)" style="padding: 5px 8px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px; outline: none; background: #fff; cursor: pointer;">
+            </select>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label for="material-pane-1" style="font-weight: 600; font-size: 13px; color: #333;">Finition :</label>
+            <select id="material-pane-1" onchange="changeMaterial(0, this.value)" style="padding: 5px 8px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px; outline: none; background: #fff; cursor: pointer;">
+            </select>
+          </div>
+        </div>
+        <div id="canvas-wrapper-0" style="width: 100%; height: 520px; background: #18181b; border-radius: 8px; position: relative; overflow: hidden;">
+          <div id="loader-0" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; background: rgba(0,0,0,0.85); padding: 12px 18px; border-radius: 6px; font-size: 13px; display: none; z-index: 10; text-align: center;">
+            Chargement...
+          </div>
+        </div>
+      </div>
+
+      <!-- Fenêtre 2 -->
+      <div id="pane-2" style="flex: 1 1 450px; min-width: 320px; display: none; flex-direction: column;">
+        <div style="margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label for="select-pane-2" style="font-weight: 600; font-size: 13px; color: #333;">Modèle 2 :</label>
+            <select id="select-pane-2" onchange="loadPieceForPane(1, this.value)" style="padding: 5px 8px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px; outline: none; background: #fff; cursor: pointer;">
+            </select>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label for="material-pane-2" style="font-weight: 600; font-size: 13px; color: #333;">Finition :</label>
+            <select id="material-pane-2" onchange="changeMaterial(1, this.value)" style="padding: 5px 8px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px; outline: none; background: #fff; cursor: pointer;">
+            </select>
+          </div>
+        </div>
+        <div id="canvas-wrapper-1" style="width: 100%; height: 520px; background: #18181b; border-radius: 8px; position: relative; overflow: hidden;">
+          <div id="loader-1" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; background: rgba(0,0,0,0.85); padding: 12px 18px; border-radius: 6px; font-size: 13px; display: none; z-index: 10; text-align: center;">
+            Chargement...
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Librairies externes fiables -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+<script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+<script src="https://unpkg.com/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+<script src="https://unpkg.com/three@0.128.0/examples/js/controls/TrackballControls.js"></script>
+
+<script>
+  let cipherKey = "DGABLE";
+  let currentMode = "single";
+  let currentBgColor = 0x18181b;
+  let activePieces = [];
+
+  const CATALOGS = {
+    "DGABLE": {
+      key: "DGABLE",
+      pieces: [
+        { nom: "3 Seins", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/3%20seins.enc" },
+        { nom: "Deux Jambes", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/deux%20jambes.enc" },
+        { nom: "Deux Sabots", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/deux%20sabots%20-%20Copie%281%29.enc" },
+        { nom: "Hiponouv", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/hiponouv.enc" },
+        { nom: "Hippogyne", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/hippogyne.enc" },
+        { nom: "Luminous", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/Luminous.enc" },
+        { nom: "Violon", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/violon.enc" },
+        { nom: "Violon - Copie", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/violon%20-%20Copie.enc" }
+      ]
+    },
+    "SUPERTRO": {
+      key: "DGABLE",
+      pieces: [
+        { nom: "ASX1 Lion Belfort", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/ASX1_lion%20belfort%2024.10.2025%202.0.enc" },
+        { nom: "TB Business Silver", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/TB_Business_Silver_.enc" },
+        { nom: "Coureur 1", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/coureur1.enc" },
+        { nom: "Coureur 2", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/coureur2.enc" },
+        { nom: "Lion de Belfort Ancien", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/lion%20de%20belfort%20ancien%2016112025.enc" },
+        { nom: "Sidecar", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/sidecar%202402026.enc" }
+      ]
+    }
+  };
+
+  const TEXTURES = {
+    // Métaux
+    "or": { nom: "Or Poli", color: 0xd4af37, metalness: 0.9, roughness: 0.2 },
+    "argent": { nom: "Argent / Chrome", color: 0xd8d8d8, metalness: 0.95, roughness: 0.15 },
+    "cuivre": { nom: "Cuivre", color: 0xb87333, metalness: 0.85, roughness: 0.25 },
+    "bronze": { nom: "Bronze", color: 0x8c7853, metalness: 0.8, roughness: 0.35 },
+    "titane": { nom: "Titane Brossé", color: 0x7a7a7a, metalness: 0.7, roughness: 0.4 },
+    "laiton": { nom: "Laiton Antique", color: 0xc5a059, metalness: 0.75, roughness: 0.3 },
+    "or_rose": { nom: "Or Rose", color: 0xe8a598, metalness: 0.85, roughness: 0.2 },
+    
+    // Plastiques & Résines
+    "bleu_cyan": { nom: "Bleu Électrique", color: 0x0ea5e9, metalness: 0.2, roughness: 0.3 },
+    "rouge_rubis": { nom: "Rouge Vif", color: 0xd90429, metalness: 0.25, roughness: 0.25 },
+    "vert_emeraude": { nom: "Vert Émeraude", color: 0x10b981, metalness: 0.2, roughness: 0.3 },
+    "violet_neon": { nom: "Violet Néon", color: 0x8b5cf6, metalness: 0.3, roughness: 0.25 },
+    "jaune_soleil": { nom: "Jaune Brillant", color: 0xfacc15, metalness: 0.1, roughness: 0.25 },
+    "orange_lave": { nom: "Orange Vif", color: 0xf97316, metalness: 0.15, roughness: 0.3 },
+    "rose_fuchsia": { nom: "Rose Fuchsia", color: 0xec4899, metalness: 0.2, roughness: 0.3 },
+
+    // Neutres & Techniques
+    "noir_mat": { nom: "Noir Mat", color: 0x222222, metalness: 0.1, roughness: 0.85 },
+    "carbone": { nom: "Carbone Furtif", color: 0x333338, metalness: 0.5, roughness: 0.45 },
+    "blanc_perle": { nom: "Blanc Perlé", color: 0xf8fafc, metalness: 0.3, roughness: 0.2 },
+    "gris_pla": { nom: "Gris Technique", color: 0x64748b, metalness: 0.2, roughness: 0.6 },
+    "ivoire": { nom: "Ivoire / Os", color: 0xfffff0, metalness: 0.05, roughness: 0.4 },
+    "ambre": { nom: "Ambre Satiné", color: 0xcc7722, metalness: 0.3, roughness: 0.4 }
+  };
+
+  const viewers = [
+    { initialized: false, scene: null, camera: null, renderer: null, controls: null, mesh: null, currentMatKey: "bleu_cyan", containerId: "canvas-wrapper-0", loaderId: "loader-0" },
+    { initialized: false, scene: null, camera: null, renderer: null, controls: null, mesh: null, currentMatKey: "or", containerId: "canvas-wrapper-1", loaderId: "loader-1" }
+  ];
+
+  function unlockVault() {
+    const input = document.getElementById("pass-input");
+    const err = document.getElementById("error-msg");
+    if (!input) return;
+
+    const val = input.value.trim();
+
+    if (!CATALOGS[val]) {
+      err.style.display = "block";
+      return;
+    }
+
+    if (typeof THREE === "undefined" || typeof CryptoJS === "undefined" || typeof THREE.TrackballControls === "undefined" || typeof THREE.STLLoader === "undefined") {
+      alert("Erreur : les librairies 3D n'ont pas pu être chargées.");
+      return;
+    }
+
+    cipherKey = CATALOGS[val].key;
+    activePieces = CATALOGS[val].pieces;
+
+    err.style.display = "none";
+    document.getElementById("lock-screen").style.display = "none";
+    document.getElementById("view-screen").style.display = "block";
+
+    populateSelects();
+
+    setTimeout(() => {
+      initViewer(0);
+      if (activePieces.length > 0) {
+        loadPieceForPane(0, activePieces[0].url);
+      }
+    }, 50);
+  }
+
+  function populateSelects() {
+    const s1 = document.getElementById("select-pane-1");
+    const s2 = document.getElementById("select-pane-2");
+    const m1 = document.getElementById("material-pane-1");
+    const m2 = document.getElementById("material-pane-2");
+
+    s1.innerHTML = "";
+    s2.innerHTML = "";
+    m1.innerHTML = "";
+    m2.innerHTML = "";
+
+    activePieces.forEach((p, idx) => {
+      const opt1 = document.createElement("option");
+      opt1.value = p.url;
+      opt1.textContent = p.nom;
+      s1.appendChild(opt1);
+
+      const opt2 = document.createElement("option");
+      opt2.value = p.url;
+      opt2.textContent = p.nom;
+      if (idx === Math.min(1, activePieces.length - 1)) opt2.selected = true;
+      s2.appendChild(opt2);
+    });
+
+    Object.keys(TEXTURES).forEach(key => {
+      const mat = TEXTURES[key];
+      const optM1 = document.createElement("option");
+      optM1.value = key;
+      optM1.textContent = mat.nom;
+      if (key === viewers[0].currentMatKey) optM1.selected = true;
+      m1.appendChild(optM1);
+
+      const optM2 = document.createElement("option");
+      optM2.value = key;
+      optM2.textContent = mat.nom;
+      if (key === viewers[1].currentMatKey) optM2.selected = true;
+      m2.appendChild(optM2);
+    });
+  }
+
+  function createMaterial(key) {
+    const t = TEXTURES[key] || TEXTURES["bleu_cyan"];
+    return new THREE.MeshStandardMaterial({
+      color: t.color,
+      roughness: t.roughness,
+      metalness: t.metalness,
+      side: THREE.DoubleSide
+    });
+  }
+
+  function changeMaterial(paneIdx, matKey) {
+    const v = viewers[paneIdx];
+    v.currentMatKey = matKey;
+    if (v.mesh) {
+      v.mesh.material = createMaterial(matKey);
+    }
+  }
+
+  function changeTheme(theme) {
+    currentBgColor = (theme === "light") ? 0xf4f4f5 : 0x18181b;
+    viewers.forEach(v => {
+      if (v.scene) {
+        v.scene.background.setHex(currentBgColor);
+      }
+      const box = document.getElementById(v.containerId);
+      if (box) {
+        box.style.background = (theme === "light") ? "#f4f4f5" : "#18181b";
+      }
+    });
+  }
+
+  function setMode(mode) {
+    currentMode = mode;
+    const pane2 = document.getElementById("pane-2");
+    const btnSingle = document.getElementById("btn-mode-single");
+    const btnSplit = document.getElementById("btn-mode-split");
+
+    if (mode === "single") {
+      pane2.style.display = "none";
+      btnSingle.style.background = "#0066cc";
+      btnSingle.style.color = "#fff";
+      btnSingle.style.borderColor = "#0066cc";
+      btnSplit.style.background = "#f4f4f5";
+      btnSplit.style.color = "#333";
+      btnSplit.style.borderColor = "#ccc";
+      onResize();
+    } else {
+      pane2.style.display = "flex";
+      btnSplit.style.background = "#0066cc";
+      btnSplit.style.color = "#fff";
+      btnSplit.style.borderColor = "#0066cc";
+      btnSingle.style.background = "#f4f4f5";
+      btnSingle.style.color = "#333";
+      btnSingle.style.borderColor = "#ccc";
+
+      if (!viewers[1].initialized) {
+        setTimeout(() => {
+          initViewer(1);
+          const s2 = document.getElementById("select-pane-2");
+          loadPieceForPane(1, s2.value);
+        }, 50);
+      }
+      onResize();
+    }
+  }
+
+  function initViewer(idx) {
+    const v = viewers[idx];
+    if (v.initialized) return;
+
+    const box = document.getElementById(v.containerId);
+    const w = box.clientWidth || 450;
+    const h = box.clientHeight || 520;
+
+    v.scene = new THREE.Scene();
+    v.scene.background = new THREE.Color(currentBgColor);
+
+    v.camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 50000);
+    v.renderer = new THREE.WebGLRenderer({ antialias: true });
+    v.renderer.setSize(w, h);
+    v.renderer.setPixelRatio(window.devicePixelRatio || 1);
+    box.appendChild(v.renderer.domElement);
+
+    v.controls = new THREE.TrackballControls(v.camera, v.renderer.domElement);
+    v.controls.rotateSpeed = 2.5;
+    v.controls.zoomSpeed = 1.2;
+    v.controls.panSpeed = 0.8;
+    v.controls.dynamicDampingFactor = 0.15;
+
+    v.scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    
+    const camLight = new THREE.DirectionalLight(0xffffff, 0.85);
+    camLight.position.set(0, 50, 100);
+    v.camera.add(camLight);
+    v.scene.add(v.camera);
+
+    const backLight = new THREE.DirectionalLight(0xffffff, 0.4);
+    backLight.position.set(0, -50, -100);
+    v.camera.add(backLight);
+
+    v.initialized = true;
+
+    if (idx === 0) {
+      animate();
+      window.addEventListener("resize", onResize);
+    }
+  }
+
+  function loadPieceForPane(idx, url) {
+    const v = viewers[idx];
+    const loaderElem = document.getElementById(v.loaderId);
+    loaderElem.textContent = "Déchiffrement et chargement...";
+    loaderElem.style.display = "block";
+
+    fetch(url)
+      .then(res => {
+        if (!res.ok) throw new Error("Fichier introuvable sur GitHub (" + res.status + ")");
+        return res.text();
+      })
+      .then(encryptedText => {
+        let base64 = "";
+        try {
+          const decrypted = CryptoJS.AES.decrypt(encryptedText.trim(), cipherKey);
+          base64 = decrypted.toString(CryptoJS.enc.Utf8);
+        } catch (e) {
+          throw new Error("Clé de déchiffrement invalide.");
+        }
+
+        if (!base64) {
+          throw new Error("Échec du déchiffrement.");
+        }
+
+        const binary = atob(base64);
+        const len = binary.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+
+        const loader = new THREE.STLLoader();
+        const geom = loader.parse(bytes.buffer);
+
+        if (v.mesh) v.scene.remove(v.mesh);
+
+        geom.center();
+        geom.computeVertexNormals();
+
+        v.mesh = new THREE.Mesh(geom, createMaterial(v.currentMatKey));
+        v.scene.add(v.mesh);
+
+        const bSphere = new THREE.Box3().setFromObject(v.mesh).getBoundingSphere(new THREE.Sphere());
+        const radius = bSphere.radius;
+
+        v.camera.near = Math.max(0.01, radius / 200);
+        v.camera.far = radius * 100;
+        v.camera.updateProjectionMatrix();
+
+        v.camera.position.set(radius * 1.8, radius * 1.5, radius * 1.8);
+        v.camera.lookAt(0, 0, 0);
+
+        v.controls.maxDistance = radius * 20;
+        v.controls.minDistance = radius / 10;
+        v.controls.target.set(0, 0, 0);
+        v.controls.handleResize();
+
+        loaderElem.style.display = "none";
+      })
+      .catch(err => {
+        console.error(err);
+        loaderElem.textContent = err.message || "Erreur de chargement.";
+      });
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    viewers.forEach(v => {
+      if (v.initialized && v.renderer && v.scene && v.camera) {
+        v.controls.update();
+        v.renderer.render(v.scene, v.camera);
+      }
+    });
+  }
+
+  function onResize() {
+    viewers.forEach(v => {
+      if (v.initialized && v.renderer && v.camera && v.controls) {
+        const box = document.getElementById(v.containerId);
+        if (box && box.clientWidth > 0 && box.clientHeight > 0) {
+          v.camera.aspect = box.clientWidth / box.clientHeight;
+          v.camera.updateProjectionMatrix();
+          v.renderer.setSize(box.clientWidth, box.clientHeight);
+          v.controls.handleResize();
+        }
+      }
+    });
+  }
+</script>
+
+</body>
+</html>

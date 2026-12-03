@@ -108,7 +108,7 @@
   let currentBgColor = 0x18181b;
   let activePieces = [];
 
-const CATALOGS = {
+  const CATALOGS = {
     "DGABLE": {
       key: "DGABLE",
       repoOwner: "sbssb196-ship-it",
@@ -189,32 +189,52 @@ const CATALOGS = {
     const basePieces = [...catalog.pieces];
     if (!catalog.repoOwner || !catalog.repoName) return basePieces;
 
-    const apiUrl = `https://api.github.com/repos/${catalog.repoOwner}/${catalog.repoName}/contents?ref=${catalog.branch || "main"}`;
+    const branch = catalog.branch || "main";
+    const apiUrl = `https://api.github.com/repos/${catalog.repoOwner}/${catalog.repoName}/contents?ref=${branch}&v=${Date.now()}`;
+
     try {
       const res = await fetch(apiUrl, { cache: "no-store" });
       if (!res.ok) return basePieces;
       const items = await res.json();
       if (!Array.isArray(items)) return basePieces;
 
-      const byUrl = new Map();
-      basePieces.forEach(p => byUrl.set(p.url, p));
-
-      items
+      const remotePieces = items
         .filter(item => item.type === "file" && item.name.toLowerCase().endsWith(".enc"))
-        .forEach(item => {
-          const rawUrl = `https://raw.githack.com/${catalog.repoOwner}/${catalog.repoName}/${catalog.branch || "main"}/${encodePathSegments(item.path)}`;
-          if (!byUrl.has(rawUrl)) {
-            byUrl.set(rawUrl, {
-              nom: formatPieceName(item.name),
-              url: rawUrl
-            });
-          }
-        });
+        .map(item => ({
+          nom: formatPieceName(item.name),
+          url: `https://raw.githack.com/${catalog.repoOwner}/${catalog.repoName}/${branch}/${encodePathSegments(item.path)}`
+        }))
+        .sort((a, b) => a.nom.localeCompare(b.nom, "fr", { sensitivity: "base" }));
 
-      return Array.from(byUrl.values()).sort((a, b) => a.nom.localeCompare(b.nom, "fr", { sensitivity: "base" }));
+      return remotePieces.length > 0 ? remotePieces : basePieces;
     } catch (_) {
       return basePieces;
     }
+  }
+
+  async function fetchEncryptedFile(url) {
+    const urlsToTry = [url];
+    if (url.includes("raw.githack.com/")) {
+      urlsToTry.push(url.replace("raw.githack.com/", "raw.githubusercontent.com/"));
+    }
+
+    let lastError = null;
+    for (const targetUrl of urlsToTry) {
+      try {
+        const res = await fetch(targetUrl, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error("Fichier introuvable sur GitHub (" + res.status + ")");
+        }
+        return await res.text();
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    throw new Error(
+      "Impossible de télécharger le fichier (réseau ou bloqueur/CORS). Détail : " +
+      (lastError && lastError.message ? lastError.message : "NetworkError")
+    );
   }
 
   async function unlockVault() {
@@ -417,11 +437,7 @@ const CATALOGS = {
     loaderElem.textContent = "Déchiffrement et chargement...";
     loaderElem.style.display = "block";
 
-    fetch(url)
-      .then(res => {
-        if (!res.ok) throw new Error("Fichier introuvable sur GitHub (" + res.status + ")");
-        return res.text();
-      })
+    fetchEncryptedFile(url)
       .then(encryptedText => {
         let base64 = "";
         try {

@@ -111,6 +111,9 @@
   const CATALOGS = {
     "DGABLE": {
       key: "DGABLE",
+      repoOwner: "sbssb196-ship-it",
+      repoName: "piece.stl",
+      branch: "main",
       pieces: [
         { nom: "3 Seins", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/3%20seins.enc" },
         { nom: "Deux Jambes", url: "https://raw.githack.com/sbssb196-ship-it/piece.stl/main/deux%20jambes.enc" },
@@ -124,8 +127,12 @@
     },
     "SUPERTRO": {
       key: "DGABLE",
+      repoOwner: "sbssb196-ship-it",
+      repoName: "super.stl",
+      branch: "main",
       pieces: [
         { nom: "ASX1 Lion Belfort", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/ASX1_lion%20belfort%2024.10.2025%202.0.enc" },
+        { nom: "Lion géométrique", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/Lion%20g%C3%A9om%C3%A9trique.enc" },
         { nom: "TB Business Silver", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/TB_Business_Silver_.enc" },
         { nom: "Coureur 1", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/coureur1.enc" },
         { nom: "Coureur 2", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/coureur2.enc" },
@@ -134,14 +141,12 @@
         { nom: "TB Trophée", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/tb%20troph%C3%A9e.enc" },
         { nom: "TB Trophée 2", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/tb%20troph%C3%A9e2.enc" },
         { nom: "Tennisman", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/tennisman.enc" },
-        { nom: "Lion Geometrique", url: "https://github.com/sbssb196-ship-it/super.stl/blob/main/Lion%20g%C3%A9om%C3%A9trique.enc" },
         { nom: "Tenniswomen", url: "https://raw.githack.com/sbssb196-ship-it/super.stl/main/tenniswomen.enc" }
       ]
     }
   };
 
   const TEXTURES = {
-    // Métaux
     "or": { nom: "Or Poli", color: 0xd4af37, metalness: 0.9, roughness: 0.2 },
     "argent": { nom: "Argent / Chrome", color: 0xd8d8d8, metalness: 0.95, roughness: 0.15 },
     "cuivre": { nom: "Cuivre", color: 0xb87333, metalness: 0.85, roughness: 0.25 },
@@ -149,8 +154,6 @@
     "titane": { nom: "Titane Brossé", color: 0x7a7a7a, metalness: 0.7, roughness: 0.4 },
     "laiton": { nom: "Laiton Antique", color: 0xc5a059, metalness: 0.75, roughness: 0.3 },
     "or_rose": { nom: "Or Rose", color: 0xe8a598, metalness: 0.85, roughness: 0.2 },
-    
-    // Plastiques & Résines
     "bleu_cyan": { nom: "Bleu Électrique", color: 0x0ea5e9, metalness: 0.2, roughness: 0.3 },
     "rouge_rubis": { nom: "Rouge Vif", color: 0xd90429, metalness: 0.25, roughness: 0.25 },
     "vert_emeraude": { nom: "Vert Émeraude", color: 0x10b981, metalness: 0.2, roughness: 0.3 },
@@ -158,8 +161,6 @@
     "jaune_soleil": { nom: "Jaune Brillant", color: 0xfacc15, metalness: 0.1, roughness: 0.25 },
     "orange_lave": { nom: "Orange Vif", color: 0xf97316, metalness: 0.15, roughness: 0.3 },
     "rose_fuchsia": { nom: "Rose Fuchsia", color: 0xec4899, metalness: 0.2, roughness: 0.3 },
-
-    // Neutres & Techniques
     "noir_mat": { nom: "Noir Mat", color: 0x222222, metalness: 0.1, roughness: 0.85 },
     "carbone": { nom: "Carbone Furtif", color: 0x333338, metalness: 0.5, roughness: 0.45 },
     "blanc_perle": { nom: "Blanc Perlé", color: 0xf8fafc, metalness: 0.3, roughness: 0.2 },
@@ -173,7 +174,50 @@
     { initialized: false, scene: null, camera: null, renderer: null, controls: null, mesh: null, currentMatKey: "or", containerId: "canvas-wrapper-1", loaderId: "loader-1" }
   ];
 
-  function unlockVault() {
+  function encodePathSegments(path) {
+    return path
+      .split("/")
+      .map(seg => encodeURIComponent(seg))
+      .join("/");
+  }
+
+  function formatPieceName(fileName) {
+    return fileName.replace(/\.enc$/i, "").replace(/[_-]+/g, " ").trim();
+  }
+
+  async function syncCatalogWithGitHub(catalog) {
+    const basePieces = [...catalog.pieces];
+    if (!catalog.repoOwner || !catalog.repoName) return basePieces;
+
+    const apiUrl = `https://api.github.com/repos/${catalog.repoOwner}/${catalog.repoName}/contents?ref=${catalog.branch || "main"}`;
+    try {
+      const res = await fetch(apiUrl, { cache: "no-store" });
+      if (!res.ok) return basePieces;
+      const items = await res.json();
+      if (!Array.isArray(items)) return basePieces;
+
+      const byUrl = new Map();
+      basePieces.forEach(p => byUrl.set(p.url, p));
+
+      items
+        .filter(item => item.type === "file" && item.name.toLowerCase().endsWith(".enc"))
+        .forEach(item => {
+          const rawUrl = `https://raw.githack.com/${catalog.repoOwner}/${catalog.repoName}/${catalog.branch || "main"}/${encodePathSegments(item.path)}`;
+          if (!byUrl.has(rawUrl)) {
+            byUrl.set(rawUrl, {
+              nom: formatPieceName(item.name),
+              url: rawUrl
+            });
+          }
+        });
+
+      return Array.from(byUrl.values()).sort((a, b) => a.nom.localeCompare(b.nom, "fr", { sensitivity: "base" }));
+    } catch (_) {
+      return basePieces;
+    }
+  }
+
+  async function unlockVault() {
     const input = document.getElementById("pass-input");
     const err = document.getElementById("error-msg");
     if (!input) return;
@@ -190,8 +234,9 @@
       return;
     }
 
-    cipherKey = CATALOGS[val].key;
-    activePieces = CATALOGS[val].pieces;
+    const selectedCatalog = CATALOGS[val];
+    cipherKey = selectedCatalog.key;
+    activePieces = selectedCatalog.pieces;
 
     err.style.display = "none";
     document.getElementById("lock-screen").style.display = "none";
@@ -199,15 +244,21 @@
 
     populateSelects();
 
-    setTimeout(() => {
+    setTimeout(async () => {
       initViewer(0);
       if (activePieces.length > 0) {
         loadPieceForPane(0, activePieces[0].url);
       }
+
+      const synced = await syncCatalogWithGitHub(selectedCatalog);
+      const currentS1 = document.getElementById("select-pane-1")?.value;
+      const currentS2 = document.getElementById("select-pane-2")?.value;
+      activePieces = synced;
+      populateSelects(currentS1, currentS2);
     }, 50);
   }
 
-  function populateSelects() {
+  function populateSelects(preserveUrl1 = "", preserveUrl2 = "") {
     const s1 = document.getElementById("select-pane-1");
     const s2 = document.getElementById("select-pane-2");
     const m1 = document.getElementById("material-pane-1");
@@ -222,12 +273,17 @@
       const opt1 = document.createElement("option");
       opt1.value = p.url;
       opt1.textContent = p.nom;
+      if (preserveUrl1 && p.url === preserveUrl1) opt1.selected = true;
       s1.appendChild(opt1);
 
       const opt2 = document.createElement("option");
       opt2.value = p.url;
       opt2.textContent = p.nom;
-      if (idx === Math.min(1, activePieces.length - 1)) opt2.selected = true;
+      if (preserveUrl2 && p.url === preserveUrl2) {
+        opt2.selected = true;
+      } else if (!preserveUrl2 && idx === Math.min(1, activePieces.length - 1)) {
+        opt2.selected = true;
+      }
       s2.appendChild(opt2);
     });
 
